@@ -512,7 +512,7 @@ def sc_faa():
               fill=WHITE)
     s.polygon([(52, 62), (80, 58), (86, 61), (80, 65), (58, 66)],
               fill=(200, 200, 200))
-    s.rectangle([8, 8, 56, 26], fill=SLATE)
+    s.rectangle([8, 8, 74, 26], fill=SLATE)
     s.text((12, 12), "CANCELLED", font=font(SANS_B, 9), fill=(232, 120, 90))
     return img
 
@@ -564,7 +564,7 @@ CARDS = [
      "\u2018I do not know\u2019 122\u00d7 more in ~12 hours; 10-Q delayed.",
      "138\u00d7 + 122\u00d7 = 260"),
     (sc_faa, "US FLIGHTS", "3,500+ FLIGHTS CANCELLED",
-     "After Friday\u2019s ~4-hour ground stop; 2,000+ delayed.",
+     "After Friday\u2019s ~4h ground stop; 2,000+ delayed.",
      None),
     (sc_tianwen, "CHINA \u00b7 SPACE", "PROBE SAMPLES ASTEROID 2016 HO3",
      "Tianwen-2 tastes the rock; samples return 2027.",
@@ -596,30 +596,75 @@ def draw_map_panel():
             pts = [project(lon, lat) for lon, lat in ring]
             if len(pts) >= 3:
                 d.polygon(pts, fill=LAND, outline=LAND_BD)
+    # New Guinea legibility (v3, Lead 6562): at this scale the island
+    # is 2 px tall at Wamena's longitude (6 px at its widest) while a
+    # pin is 9 px, so the pin read as floating in the sea -- the 30x30
+    # window around it was 13% land. Dilate ONLY the main New Guinea
+    # island ring (largest ring in lon 129..153, lat -12..0) by 2 px:
+    # a standard small-feature generalisation -- shape, position and
+    # orientation unchanged. Dilating the neighbouring islets too was
+    # tested and REJECTED: the 1-2 px straits between them and
+    # Australia chain into a false land bridge. No bridge is created
+    # here (verified: zero continuous land columns NG -> Australia).
+    ng_rings = []
+    for poly in LAND_POLYS:
+        for ring in poly:
+            lons = [lon for lon, _ in ring]
+            lats = [lat for _, lat in ring]
+            if min(lons) >= 129.0 and max(lons) <= 153.0 \
+                    and min(lats) >= -12.0 and max(lats) <= 0.0:
+                ng_rings.append(ring)
+    if ng_rings:
+        main_ring = max(ng_rings, key=len)
+        pts = [project(lon, lat) for lon, lat in main_ring]
+        if len(pts) >= 3:
+            for dx in range(-2, 3):
+                for dy in range(-2, 3):
+                    if dx == 0 and dy == 0:
+                        continue
+                    d.polygon([(x + dx, y + dy) for x, y in pts],
+                              fill=LAND)
+            d.polygon(pts, fill=LAND, outline=LAND_BD)
     # pins + labels (label x,y = top-left; leader pin -> label edge)
+    # v3: cluster fanned out after v2 review (Yuko 6556 / Yuri 6558 /
+    # Lead 6562, all REVISI DULU): KANIV out of the pin pile to clear
+    # northern space, GAZA west over the Atlantic (31.7 px from the
+    # Barkin Ladi pin; v2 label sat ON that pin), DOHA / HORMUZ /
+    # REKO DIQ / FARASAN each with its own uncrossed leader.
+    # Layout machine-checked: no label-label overlap, no label on any
+    # pin, no leader crossing a label or another pin (except the
+    # Beirut/Gaza pair, whose pins are 2.8 px apart by geography --
+    # their leaders diverge: Beirut up-left, Gaza due west).
     labels = {
-        "KYIV": (259, 752), "KANIV": (280, 796), "BEIRUT": (222, 772),
-        "GAZA": (236, 812), "DOHA": (306, 786), "HORMUZ": (308, 812),
-        "REKO DIQ": (312, 772), "FARASAN": (292, 828),
+        "KYIV": (259, 752), "KANIV": (330, 756), "BEIRUT": (222, 772),
+        "GAZA": (192, 796), "DOHA": (312, 834), "HORMUZ": (336, 822),
+        "REKO DIQ": (344, 782), "FARASAN": (300, 858),
         "FORT HOOD": (106, 776), "FUDING": (376, 800),
-        "BANJUL": (178, 812), "BARKIN LADI": (214, 844),
+        "BANJUL": (178, 812), "BARKIN LADI": (196, 848),
         "WAMENA": (396, 834),
     }
     f_lab = font(SANS_B, 10)
+    # Draw order: leaders first, then pins, then labels LAST -- v2 drew
+    # pins after labels, so the Doha/Hormuz/Reko dots covered the
+    # middle letters of KANIV ("KA...V", 96 red px inside its box).
+    # Labels on top can never be covered by a pin again.
     for name, lat, lon, *_ in MAP_PINS:
         px, py = project(lon, lat)
         lx, ly = labels[name]
         lw = text_w(d, name, f_lab)
-        # leader line: pin to nearest label edge midpoint
         ex = min(max(px, lx), lx + lw)
         ey = ly + 10 if py > ly + 10 else ly
         d.line([(px, py), (ex, ey)], fill=(70, 70, 70), width=1)
+    for name, lat, lon, *_ in MAP_PINS:
+        px, py = project(lon, lat)
+        d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=RED,
+                  outline=WHITE, width=1)
+    for name, lat, lon, *_ in MAP_PINS:
+        lx, ly = labels[name]
         # halo then ink, so the label reads over land and sea
         for ox2, oy2 in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             d.text((lx + ox2, ly + oy2), name, font=f_lab, fill=WHITE)
         d.text((lx, ly), name, font=f_lab, fill=INK)
-        d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=RED,
-                  outline=WHITE, width=1)
     return {"scale": scale, "origin": (ox, oy),
             "frame": (fx0, fy0, fx1, fy1), "project": project}
 
